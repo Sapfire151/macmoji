@@ -1,79 +1,100 @@
-# emoji-win
+# macmoji
 
-Use Apple's emoji on Windows 11. `emoji-win` converts an Apple Color Emoji font (or another CBDT bitmap emoji font, such as Samsung's or Noto's) into a font Windows accepts as "Segoe UI Emoji", and installs it.
+Apple's emoji on Windows 11, in Chrome, Word and any other app that uses the Windows emoji font.
 
-> **Experimental.** Installing changes one registry value for the whole PC. `emoji-win restore` puts it back.
+The tool, `emoji-win`, converts an Apple emoji font into one Windows accepts and installs it. Your original Windows emoji font is never changed, and one command brings it back.
 
-<img width="420" height="729" alt="apple emoji win on demo" src="https://github.com/user-attachments/assets/6c78d21d-e22b-459e-8f67-4f0fdaf7125d" />
+## Install
 
-## Quick start
+You need Windows 11, [Git](https://git-scm.com) and [Rust](https://rustup.rs) 1.88 or newer.
 
-You need [Rust](https://rustup.rs) to build it.
+**1. Get the code**
 
-1. Download `AppleColorEmoji-Linux.ttf` from [apple-emoji-ttf releases](https://github.com/samuelngs/apple-emoji-ttf/releases) into `fonts/`. Take the newest release: older ones lack recent emoji.
-2. Recommended: also download `AppleColorEmoji.ttf` from the older [v18.4 release](https://github.com/samuelngs/apple-emoji-ttf/releases/tag/v18.4) into `fonts/`. Its pictures are larger (160 px, not 96 px), and it has ♀️, ♂️ and ⚕️, which newer releases lack.
-3. Convert, with the older font last (leave it out if you skipped step 2):
+```powershell
+git clone https://github.com/Sapfire151/macmoji.git
+cd macmoji
+```
 
-   ```powershell
-   .\emoji-win.bat convert fonts\AppleColorEmoji-Linux.ttf fonts\AppleColorEmojiForWindows.ttf fonts\AppleColorEmoji.ttf
-   ```
+**2. Download two fonts into the `fonts` folder**
 
-4. Install it (asks for administrator rights), then restart Windows:
+- [AppleColorEmoji-Linux.ttf](https://github.com/samuelngs/apple-emoji-ttf/releases/latest/download/AppleColorEmoji-Linux.ttf) (about 116 MB) has the newest emoji.
+- [AppleColorEmoji.ttf](https://github.com/samuelngs/apple-emoji-ttf/releases/download/v18.4/AppleColorEmoji.ttf) (43 MB) is older, but its pictures are larger and it has ♀️, ♂️ and ⚕️, which the newer font lacks.
 
-   ```powershell
-   .\emoji-win.bat install fonts\AppleColorEmojiForWindows.ttf
-   ```
+**3. Combine and convert them**
 
-To go back to the Windows emoji, run this and restart:
+```powershell
+.\emoji-win.bat convert fonts\AppleColorEmoji-Linux.ttf fonts\AppleColorEmojiForWindows.ttf fonts\AppleColorEmoji.ttf
+```
+
+The first run also builds the tool, which takes a minute or two.
+
+**4. Install the result**
+
+```powershell
+.\emoji-win.bat install fonts\AppleColorEmojiForWindows.ttf
+```
+
+Accept the administrator prompt, then restart Windows.
+
+## Go back to the Windows emoji
 
 ```powershell
 .\emoji-win.bat restore
 ```
 
-On macOS and Linux, `./emoji-win.sh convert` works the same way.
+Then restart Windows.
+
+## Problems
+
+| What you see | What to do |
+| --- | --- |
+| Still the old emoji | Restart Windows, not just the app. |
+| Old emoji came back after a Windows update | Run `install` again. |
+| One app shows different emoji | Some apps bring their own emoji and ignore the Windows font. |
+| Boxes instead of new emoji | The font is older than those emoji. Convert a newer one. |
+| ♀️, ♂️ or ⚕️ is blank, or large emoji look soft | Convert again with both fonts, as in step 3. |
+
+About 180 emoji still look softer at large sizes, because the older font lacks them or draws them differently.
 
 ## Commands
 
+Run these as `.\emoji-win.bat <command>`. Without a command, you get a menu.
+
 | Command | What it does |
 | --- | --- |
-| `emoji-win` | Interactive menu |
-| `emoji-win convert <input.ttf> <output.ttf> [older.ttf]` | Convert a font, taking larger and missing pictures from an older one if given |
-| `emoji-win install <font.ttf>` | Use a converted font as the Windows emoji font |
-| `emoji-win restore` | Go back to the original Windows emoji |
-| `emoji-win diagnose <font.ttf>` | List what would stop a font from working on Windows |
-| `emoji-win analyze <font.ttf>` | Show tables, character maps and bitmap sizes |
+| `convert <input> <output> [older]` | Makes a font Windows can use. Takes missing and larger pictures from `older`, if given. |
+| `install <font>` | Makes a converted font the Windows emoji font. |
+| `restore` | Goes back to the original Windows emoji. |
+| `diagnose <font>` | Lists what would stop a font from working on Windows. |
+| `analyze <font>` | Shows what is inside a font. |
 
-To build a standalone `emoji-win.exe`, run `cargo build --release` in `converter/`. It ends up in `converter/target/release/` and needs nothing else installed.
+To build a standalone `emoji-win.exe`, run `cargo build --release` in the `converter` folder. The program ends up in `converter\target\release`.
 
-## What conversion does
+`convert`, `diagnose` and `analyze` are also meant to work on macOS and Linux, through `./emoji-win.sh`. Other emoji fonts that store their pictures the same way (CBDT), such as Noto Color Emoji, should convert too, but only Apple's have been tested.
 
-- **Adds outlines.** Windows GDI refuses fonts without a `glyf` table, which is why Office and other desktop apps ignored the font. The outlines are traced from the artwork, so apps that cannot draw colour show a black-and-white emoji instead of a blank.
-- **Adds small bitmap sizes** (12 to 64 px), resampled in full colour. Windows shrinks bitmaps poorly, so a single large size looks jagged in text.
-- **Translates emoji sequences.** Apple's font joins flags, skin tones and families with rules Windows ignores (`morx`). They are rewritten as `GSUB` rules, so a flag shows as a flag and not as separate letters.
-- **Turns right-facing emoji around.** Current apple-emoji-ttf releases draw 🚶‍➡️ and similar emoji facing left.
-- **Borrows from an older font**, if you give one: pictures the newer font lacks or has smaller. Emoji that Apple redrew in between keep their new look.
-- **Keeps the largest artwork** untouched as the largest size.
-- **Matches Segoe UI Emoji's line height, size and position**, so emoji are not clipped and don't overlap other lines.
+## How it works
 
-The result is larger than the source font: about 145 MB for the current Apple font.
+**Converting** fixes what makes Apple's font fail on Windows:
 
-## How installing works
+- **Outlines:** Windows' older text system (GDI) refuses fonts without them, which hid the emoji from Office and other apps. They are traced from the pictures.
+- **Small sizes:** eight smooth sizes from 12 to 64 px are added, because Windows shrinks large pictures badly.
+- **Combined emoji:** flags, skin tones and families rely on Apple rules (`morx`) that Windows ignores. They are rewritten as `GSUB` rules.
+- **Direction:** the newer font draws 🚶‍➡️ and other right-facing emoji facing left. They are turned around.
+- **Spacing:** line height, size and position match Segoe UI Emoji, so emoji don't overlap or get cut off.
 
-The converted font is copied to `C:\Windows\Fonts` under its own name, and the `Segoe UI Emoji (TrueType)` registry value is pointed at it. `seguiemj.ttf` is never modified, so Windows file protection does not get in the way.
+**Installing** copies the font to `C:\Windows\Fonts` under its own name and points one registry value at it, `Segoe UI Emoji (TrueType)`. `seguiemj.ttf` stays as it is.
 
-If you used version 1.x, which overwrote `seguiemj.ttf`, `emoji-win restore` asks Windows to repair that file and falls back to the backup in `C:\FontBackup`.
+Version 1.x did overwrite `seguiemj.ttf`. If you used it, `restore` asks Windows to repair that file, and otherwise uses the backup in `C:\FontBackup`.
 
-## Troubleshooting
+## Development
 
-- **Old emoji still show:** restart Windows, not just the app.
-- **Some emoji are boxes:** the source font is older than those emoji. `diagnose` tells you which Unicode version it lacks. Convert a newer release.
-- **♀️, ♂️ or ⚕️ is blank on its own:** current apple-emoji-ttf releases have no picture for these three. Convert with the older font as well, see step 2.
-- **Very large emoji look soft:** convert with the older font as well. Emoji newer than that font stay at 96 px.
-- **An app still shows other emoji:** some apps ship their own emoji and ignore the Windows font.
-- **A Windows update brought the old emoji back:** run `install` again.
+```powershell
+cd converter
+cargo test
+```
 
-## Fonts and licensing
+## Credits and license
 
-This tool is MIT licensed, see [LICENSE](LICENSE). It contains no fonts. Apple Color Emoji belongs to Apple and Segoe UI Emoji to Microsoft: only convert fonts you have the right to use, and don't redistribute them.
+macmoji is a fork of [emoji-win](https://github.com/jjjuk/emoji-win) by [@jjjuk](https://github.com/jjjuk). The Apple fonts come from [apple-emoji-ttf](https://github.com/samuelngs/apple-emoji-ttf) by [@samuelngs](https://github.com/samuelngs).
 
-Thanks to [apple-emoji-ttf](https://github.com/samuelngs/apple-emoji-ttf) by [@samuelngs](https://github.com/samuelngs) for the source fonts.
+The code is under the [MIT license](LICENSE). The fonts are not: Apple Color Emoji belongs to Apple, and Segoe UI Emoji to Microsoft. Only convert fonts you have the right to use, and don't share the result.
