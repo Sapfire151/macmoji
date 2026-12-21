@@ -28,7 +28,7 @@ The application will:
 
 **Status**: Not yet started
 
-This component will be developed after the Python converter is fully stabilized and the monorepo structure is complete.
+This component will be developed after the converter is fully stabilized and the monorepo structure is complete.
 
 ## Contributing
 
@@ -36,7 +36,7 @@ If you're interested in contributing to this component, please:
 
 1. Check the main project issues for DirectWrite-related tasks
 2. Familiarize yourself with DirectWrite APIs
-3. Review the Python converter's DirectWrite compatibility fixes
+3. Review the converter's DirectWrite compatibility fixes
 4. Reach out to discuss implementation approach
 
 ## License

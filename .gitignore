@@ -1,13 +1,5 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
-
-# Virtual environments
-.venv
+# Rust build output
+target/
 
 # Font files (proprietary - do not distribute)
 *.ttf
@@ -21,5 +13,3 @@ fonts/*.otf
 
 # Analysis and test files
 output_*.ttf
-*_analysis.py
-*_test.py
