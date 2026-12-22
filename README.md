@@ -6,6 +6,26 @@ The tool, `emoji-win`, converts an Apple emoji font into one Windows accepts and
 
 ## Install
 
+On Windows 11, open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/Sapfire151/macmoji/HEAD/install.ps1 | iex
+```
+
+This takes a few minutes. It downloads everything it needs, including a temporary copy of Rust and the two Apple fonts, then builds the tool, converts the fonts and installs the result. Accept the administrator prompt, press Enter in the window that opens, then restart Windows.
+
+Everything temporary is deleted afterwards. Only the font and a small tool for uninstalling, in `%LOCALAPPDATA%\macmoji`, stay on your PC.
+
+## Uninstall
+
+```powershell
+irm https://raw.githubusercontent.com/Sapfire151/macmoji/HEAD/uninstall.ps1 | iex
+```
+
+Then restart Windows to get the original emoji back.
+
+## Install by hand
+
 You need Windows 11, [Git](https://git-scm.com) and [Rust](https://rustup.rs) 1.88 or newer.
 
 **1. Get the code**
@@ -36,23 +56,21 @@ The first run also builds the tool, which takes a minute or two.
 
 Accept the administrator prompt, then restart Windows.
 
-## Go back to the Windows emoji
+To go back to the Windows emoji, run this and restart:
 
 ```powershell
 .\emoji-win.bat restore
 ```
-
-Then restart Windows.
 
 ## Problems
 
 | What you see | What to do |
 | --- | --- |
 | Still the old emoji | Restart Windows, not just the app. |
-| Old emoji came back after a Windows update | Run `install` again. |
+| Old emoji came back after a Windows update | Run the install command again. |
 | One app shows different emoji | Some apps bring their own emoji and ignore the Windows font. |
-| Boxes instead of new emoji | The font is older than those emoji. Convert a newer one. |
-| ♀️, ♂️ or ⚕️ is blank, or large emoji look soft | Convert again with both fonts, as in step 3. |
+| Boxes instead of new emoji | The font is older than those emoji. Run the install command again to get the newest one. |
+| ♀️, ♂️ or ⚕️ is blank, or large emoji look soft | Run the install command again, or convert with both fonts as in step 3. |
 
 About 180 emoji still look softer at large sizes, because the older font lacks them or draws them differently.
 
