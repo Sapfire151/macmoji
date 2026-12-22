@@ -9,6 +9,50 @@ const GRID: u32 = 64;
 
 type Point = (i32, i32);
 
+/// Characters that emoji fonts leave blank or out, though apps use the font for text typed next to emoji too.
+/// Windows' older text system even draws every emoji as a box if the font has no "b".
+/// Each is drawn as lines between points on a grid: "46" is column 4 of 0-4, row 6 of 0-6.
+pub const TEXT: [(char, &str); 14] = [
+    (' ', ""),
+    ('#', "1016 3036 0242 0444"),
+    ('*', "2226 0345 0543"),
+    ('0', "103041453616050110"),
+    ('1', "042620"),
+    ('2', "05163645440040"),
+    ('3', "05163645443313 334241301001"),
+    ('4', "30360242"),
+    ('5', "46060314344341301001"),
+    ('6', "453616050110304143341403"),
+    ('7', "064610"),
+    ('8', "13040516364544331302011030414233"),
+    ('9', "011030414536160503123243"),
+    ('b', "0600 0110304143341403"),
+];
+
+/// Draws the `lines` of a `TEXT` character. Returns its advance width and outline.
+pub fn draw_text(lines: &str, upem: f64) -> (u16, TracedGlyph) {
+    /// The pen is an octagon, listed clockwise. All sizes are per 2048 units and follow Segoe UI Emoji.
+    const PEN: [(f64, f64); 8] =
+        [(-35.0, 85.0), (35.0, 85.0), (85.0, 35.0), (85.0, -35.0), (35.0, -85.0), (-35.0, -85.0), (-85.0, -35.0), (-85.0, 35.0)];
+    let unit = upem / 2048.0;
+    let mut contours = Vec::new();
+    for line in lines.split(' ') {
+        let at = |digit: u8| (digit - b'0') as f64 * 205.0;
+        let points: Vec<(f64, f64)> = line.as_bytes().chunks(2).map(|p| (142.0 + at(p[0]), 85.0 + at(p[1]))).collect();
+        for ends in points.windows(2) {
+            let (a, b) = (ends[0], ends[1]);
+            // Dragging the pen from a to b: its front half ends up at b, the rest stays at a.
+            let drag = |&(x, y): &(f64, f64)| {
+                let end = if x * (b.0 - a.0) + y * (b.1 - a.1) > 0.0 { b } else { a };
+                (((end.0 + x) * unit).round() as i16, ((end.1 + y) * unit).round() as i16)
+            };
+            contours.push(PEN.iter().map(drag).collect());
+        }
+    }
+    let advance = if lines.is_empty() { 561.0 } else { 1104.0 };
+    ((advance * unit).round() as u16, TracedGlyph::new(&contours))
+}
+
 /// Traces an emoji's silhouette edge and dark details into a TrueType simple glyph.
 pub fn trace(image: &Rgba, place: Placement, upem: f64) -> Result<TracedGlyph> {
     let scale = GRID as f64 / image.width.max(image.height) as f64;
@@ -101,6 +145,8 @@ fn contours(image: &Rgba) -> Vec<Vec<Point>> {
 pub struct TracedGlyph {
     /// `glyf` entry, padded to 4 bytes; empty when there is nothing to draw.
     pub data: Vec<u8>,
+    /// Left, bottom, right and top edge.
+    pub bounds: [i16; 4],
     pub points: u16,
     pub contours: u16,
 }
@@ -144,6 +190,6 @@ impl TracedGlyph {
         data.extend(dxs);
         data.extend(dys);
         data.resize(data.len().next_multiple_of(4), 0);
-        TracedGlyph { data, points: points.len() as u16, contours: contours.len() as u16 }
+        TracedGlyph { data, bounds, points: points.len() as u16, contours: contours.len() as u16 }
     }
 }

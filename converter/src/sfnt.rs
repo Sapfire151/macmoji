@@ -68,6 +68,11 @@ impl Font {
         Ok(table)
     }
 
+    /// The file type Windows GDI wants. It rejects Apple's "true", and "OTTO" without a CFF table.
+    pub fn windows_flavor(&self) -> u32 {
+        if self.tables.contains_key(b"CFF ") { u32::from_be_bytes(*b"OTTO") } else { 0x0001_0000 }
+    }
+
     pub fn write(mut self) -> Vec<u8> {
         if let Some(head) = self.tables.get_mut(b"head") {
             head[8..12].fill(0); // checkSumAdjustment counts as zero while summing

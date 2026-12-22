@@ -1,8 +1,9 @@
 //! `diagnose` and `analyze` commands.
 
 use crate::bitmap::{png_size, read_strikes};
-use crate::convert::{cmap_records, read_cmap};
+use crate::convert::{cmap_records, read_cmap, FAMILY};
 use crate::sfnt::{u16_at, Font, Result};
+use rustybuzz::ttf_parser::name::{name_id, Name, Table};
 
 /// One emoji from each recent Unicode release, to spot source fonts that are out of date.
 const RECENT: [(u32, &str); 3] =
@@ -40,6 +41,16 @@ pub fn problems(font: &Font) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !font.tables.contains_key(b"glyf") && !font.tables.contains_key(b"CFF ") {
         out.push("no outline table (glyf): Windows GDI rejects the font, so Office and many desktop apps ignore it".into());
+    }
+    if font.flavor != font.windows_flavor() {
+        out.push("wrong file type in the header: Windows GDI rejects the font, so Office and many desktop apps ignore it".into());
+    }
+    let is_family = |name: Name| name.name_id == name_id::FAMILY && name.to_string().as_deref() == Some(FAMILY);
+    if !font.tables.get(b"name").and_then(|t| Table::parse(t)).is_some_and(|t| t.names.into_iter().any(is_family)) {
+        out.push(format!("not named {FAMILY}: apps look for the emoji font by that name"));
+    }
+    if read_cmap(font).is_ok_and(|cmap| !cmap.contains_key(&('b' as u32))) {
+        out.push("no letter b: Windows' older text system then draws every emoji as a box".into());
     }
     if font.tables.contains_key(b"morx") && !font.tables.contains_key(b"GSUB") {
         out.push("only Apple's sequence rules (morx): flags, skin tones and family emoji fall apart".into());

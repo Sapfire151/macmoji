@@ -6,6 +6,7 @@
 use crate::inspect::problems;
 use crate::sfnt::{Font, Result};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, fs};
@@ -87,6 +88,21 @@ fn clear_font_cache() {
     succeeds(system_tool("net.exe").args(["start", "FontCache"]));
 }
 
+/// Copies a font to the Fonts folder. Returns false if it is there already; then it may be in use.
+pub fn place(target: &Path, data: &[u8]) -> Result<bool> {
+    if fs::read(target).is_ok_and(|current| current == data) {
+        return Ok(false);
+    }
+    let fail = |e: io::Error| format!("cannot write {}: {e}", target.display());
+    let mut file = fs::File::create(target).map_err(fail)?;
+    if let Err(error) = file.write_all(data) {
+        drop(file);
+        let _ = fs::remove_file(target); // half a font
+        return Err(fail(error));
+    }
+    Ok(true)
+}
+
 pub fn install(path: &Path) -> Result<()> {
     if !cfg!(windows) {
         return Err("installing only works on Windows".into());
@@ -107,11 +123,11 @@ pub fn install(path: &Path) -> Result<()> {
     let name = format!("{PREFIX}{:016x}.ttf", hasher.finish());
     let fonts = windows_dir().join("Fonts");
     let target = fonts.join(&name);
-    if fs::metadata(&target).map_or(true, |m| m.len() != data.len() as u64) {
-        fs::write(&target, &data).map_err(|e| format!("cannot write {}: {e}", target.display()))?;
-    }
+    let is_new = place(&target, &data)?;
     if let Err(error) = register(&name) {
-        let _ = fs::remove_file(&target);
+        if is_new {
+            let _ = fs::remove_file(&target); // otherwise Windows is using it
+        }
         return Err(error);
     }
     remove_installed_fonts(&fonts, Some(&name));
@@ -121,12 +137,18 @@ pub fn install(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Reads Microsoft's font. Unlike one that emoji-win 1.x converted, it has vector colours.
+fn read_original(path: &Path) -> Result<Vec<u8>> {
+    let data = fs::read(path).map_err(|e| e.to_string())?;
+    Font::parse(&data)?.table(b"COLR", 1)?;
+    Ok(data)
+}
+
 fn use_backup(target: &Path) -> Result<()> {
-    let fail = |e: String| format!("Windows could not repair {ORIGINAL}, and the backup {LEGACY_BACKUP} is not usable: {e}");
-    let data = fs::read(LEGACY_BACKUP).map_err(|e| fail(e.to_string()))?;
-    // 1.x could back up its own converted font; only Microsoft's has vector colours.
-    Font::parse(&data).and_then(|f| f.table(b"COLR", 1).map(|_| ())).map_err(fail)?;
-    fs::write(target, data).map_err(|e| format!("cannot write {}: {e}", target.display()))
+    let data = read_original(Path::new(LEGACY_BACKUP)).map_err(|e| {
+        format!("Windows could not repair {ORIGINAL}, and the backup {LEGACY_BACKUP} is not usable: {e}")
+    })?;
+    place(target, &data).map(|_| ())
 }
 
 pub fn restore() -> Result<()> {
@@ -138,17 +160,22 @@ pub fn restore() -> Result<()> {
     }
     let fonts = windows_dir().join("Fonts");
     let original = fonts.join(ORIGINAL);
-    let size = |path: &Path| fs::metadata(path).ok().map(|m| m.len());
-    let backup = size(Path::new(LEGACY_BACKUP));
     let mut name = ORIGINAL;
     // emoji-win 1.x overwrote the original; Windows normally keeps a copy it can repair it from.
-    if size(&original).is_none() || backup.is_some_and(|len| Some(len) != size(&original)) {
+    if read_original(&original).is_err() {
         println!("{ORIGINAL} was replaced or is missing; asking Windows to repair it...");
         let scan = format!("/scanfile={}", original.display());
-        if !system_tool("sfc.exe").arg(scan).status().is_ok_and(|s| s.success()) {
+        let repaired = system_tool("sfc.exe").arg(scan).status().is_ok_and(|s| s.success());
+        if read_original(&original).is_err() {
             // The replaced file may be locked, so register the 1.x backup under its own name.
-            use_backup(&fonts.join(RESTORED))?;
-            name = RESTORED;
+            match use_backup(&fonts.join(RESTORED)) {
+                Ok(()) => name = RESTORED,
+                Err(error) if !repaired => return Err(error),
+                Err(_) => println!(
+                    "Windows reports the repair as done, but it can only replace a font in use at the next restart. \
+                     If you still see the other emoji after that, run `emoji-win restore` again."
+                ),
+            }
         }
     }
     register(name)?;

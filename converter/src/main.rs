@@ -10,6 +10,7 @@ mod shaping;
 mod tests;
 
 use sfnt::{Font, Result};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -30,22 +31,24 @@ emoji-win - Apple emoji on Windows 11
 Get AppleColorEmoji-Linux.ttf from https://github.com/samuelngs/apple-emoji-ttf/releases";
 
 fn main() -> ExitCode {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    // Set when install/restore reopens itself as administrator in a window of its own.
-    let pause = args.iter().position(|a| a == "--pause").map(|i| args.remove(i)).is_some();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let result = match args[..] {
+    let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // The window closes at the end when install/restore reopened itself as administrator, or when
+    // the menu was started with a double click.
+    let pause = args.iter().position(|a| a == "--pause").map(|i| args.remove(i)).is_some() || args.is_empty();
+    let words: Vec<&str> = args.iter().map(|a| a.to_str().unwrap_or_default()).collect();
+    let path = |i: usize| Path::new(&args[i]);
+    let result = match words[..] {
         [] => menu(),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");
             Ok(())
         }
-        ["convert", input, output] => convert(Path::new(input), Path::new(output), None),
-        ["convert", input, output, older] => convert(Path::new(input), Path::new(output), Some(Path::new(older))),
-        ["install", font] => install::install(Path::new(font)),
+        ["convert", _, _] => convert(path(1), path(2), None),
+        ["convert", _, _, _] => convert(path(1), path(2), Some(path(3))),
+        ["install", _] => install::install(path(1)),
         ["restore"] => install::restore(),
-        ["diagnose", font] => load(Path::new(font)).and_then(|f| inspect::diagnose(&f)),
-        ["analyze", font] => load(Path::new(font)).and_then(|f| inspect::analyze(&f)),
+        ["diagnose", _] => load(path(1)).and_then(|f| inspect::diagnose(&f)),
+        ["analyze", _] => load(path(1)).and_then(|f| inspect::analyze(&f)),
         _ => Err(format!("unknown command\n\n{USAGE}")),
     };
     if let Err(error) = &result {
@@ -117,7 +120,8 @@ fn menu() -> Result<()> {
         "3" => install::restore(),
         "4" => inspect::diagnose(&load(&pick_font()?)?),
         "5" => inspect::analyze(&load(&pick_font()?)?),
-        _ => Ok(()),
+        "6" => std::process::exit(0),
+        other => Err(format!("\"{other}\" is not one of the choices")),
     }
 }
 

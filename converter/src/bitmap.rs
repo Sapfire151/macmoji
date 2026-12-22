@@ -63,7 +63,8 @@ pub fn decode(png: &[u8]) -> Result<Rgba> {
     // Palette images must become real colours first: resampling palette indices gives jagged edges.
     decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().map_err(|e| format!("bad PNG: {e}"))?;
-    let mut pixels = vec![0; reader.output_buffer_size().ok_or("PNG is too large")?];
+    let size = reader.output_buffer_size().filter(|&size| size <= 1 << 28).ok_or("PNG is too large")?;
+    let mut pixels = vec![0; size];
     let info = reader.next_frame(&mut pixels).map_err(|e| format!("bad PNG: {e}"))?;
     pixels.truncate(info.buffer_size());
     if info.color_type == png::ColorType::GrayscaleAlpha {

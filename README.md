@@ -70,6 +70,7 @@ To go back to the Windows emoji, run this and restart:
 | Old emoji came back after a Windows update | Run the install command again. |
 | One app shows different emoji | Some apps bring their own emoji and ignore the Windows font. |
 | Boxes instead of new emoji | The font is older than those emoji. Run the install command again to get the newest one. |
+| Boxes instead of every emoji, or missing digits, in some desktop apps | An older version made the font. Run the install command again, or convert and install again as in steps 3 and 4. |
 | ♀️, ♂️ or ⚕️ is blank, or large emoji look soft | Run the install command again, or convert with both fonts as in step 3. |
 
 About 180 emoji still look softer at large sizes, because the older font lacks them or draws them differently.
@@ -95,6 +96,7 @@ To build a standalone `emoji-win.exe`, run `cargo build --release` in the `conve
 **Converting** fixes what makes Apple's font fail on Windows:
 
 - **Outlines:** Windows' older text system (GDI) refuses fonts without them, which hid the emoji from Office and other apps. They are traced from the pictures.
+- **Text:** GDI apps also show every emoji as a box if the font has no letter "b", and Apple's digits are blank. Simple shapes for "b", the digits, # and * are added.
 - **Small sizes:** eight smooth sizes from 12 to 64 px are added, because Windows shrinks large pictures badly.
 - **Combined emoji:** flags, skin tones and families rely on Apple rules (`morx`) that Windows ignores. They are rewritten as `GSUB` rules.
 - **Direction:** the newer font draws 🚶‍➡️ and other right-facing emoji facing left. They are turned around.

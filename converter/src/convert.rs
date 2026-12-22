@@ -2,10 +2,10 @@
 
 use crate::bitmap::{build_strikes, read_strikes, write_strikes, Strike};
 use crate::borrow::{borrow, mirror_facing_right};
-use crate::outline::{trace, TracedGlyph};
+use crate::outline::{draw_text, trace, TracedGlyph, TEXT};
 use crate::sfnt::{bytes, put16, u16_at, u32_at, Font, Result};
 use crate::shaping::{all_emoji, gsub_table, ligatures_from_morx, picture_parts, Ligatures};
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 
 pub const FAMILY: &str = "Segoe UI Emoji";
 
@@ -31,7 +31,7 @@ pub fn convert(input: &[u8], older: Option<&[u8]>) -> Result<Vec<u8>> {
     }
     let mut glyph_count = u16_at(font.table(b"maxp", 6)?, 4)?;
     let metric_count = u16_at(font.table(b"hhea", 36)?, 34)?;
-    let cmap = read_cmap(&font)?;
+    let mut cmap = read_cmap(&font)?;
     let units = |em: f64| (em * upem).round() as i32;
 
     let mut strikes = read_strikes(&font)?;
@@ -51,17 +51,32 @@ pub fn convert(input: &[u8], older: Option<&[u8]>) -> Result<Vec<u8>> {
         strikes.push(borrowed);
     }
     mirror_facing_right(&mut strikes, glyph_for)?; // after borrowing, to mirror the larger picture
+    if let Entry::Vacant(b) = cmap.entry('b' as u32) {
+        b.insert(glyph_count); // see `TEXT`
+        glyph_count = glyph_count.checked_add(1).ok_or("font has too many glyphs")?;
+    }
     if let Some(vmtx) = font.tables.get_mut(b"vmtx") {
         vmtx.resize(vmtx.len() + (glyph_count - old_count) as usize * 2, 0);
     }
 
     let hmtx = font.table(b"hmtx", (metric_count as usize * 4).max(4))?;
     let advance = |gid: u16| u16_at(hmtx, gid.min(metric_count.max(1) - 1) as usize * 4).unwrap_or(0);
-    let (strikes, traced) = build_strikes(
+    let (strikes, mut traced) = build_strikes(
         strikes,
         |gid| advance(gid) as f64 / upem,
         |_, image, place| Ok((units(place.advance) as u16, trace(image, place, upem)?)),
     )?;
+    // Outlines the font came with do not cover added glyphs and borrowed pictures, so then all are made anew.
+    // shortcut: that drops any other letters it had, copy its outlines over if such a font turns up.
+    let has_outlines = font.tables.contains_key(b"glyf") || font.tables.contains_key(b"CFF ");
+    let keep_outlines = has_outlines && older.is_none() && glyph_count == old_count;
+    if !keep_outlines {
+        for (c, lines) in TEXT {
+            if let Some(&gid) = cmap.get(&(c as u32)) {
+                traced.entry(gid).or_insert_with(|| draw_text(lines, upem));
+            }
+        }
+    }
     let advances: Vec<u16> =
         (0..glyph_count).map(|gid| traced.get(&gid).map_or_else(|| advance(gid), |t| t.0)).collect();
     let mut bearings: Vec<u16> = (0..glyph_count).map(|gid| left_bearing(hmtx, metric_count, gid)).collect();
@@ -71,18 +86,19 @@ pub fn convert(input: &[u8], older: Option<&[u8]>) -> Result<Vec<u8>> {
     font.tables.insert(*b"CBLC", cblc);
 
     // Windows GDI refuses to load a font without outlines, which hides it from Office and others.
-    if !font.tables.contains_key(b"glyf") && !font.tables.contains_key(b"CFF ") {
+    if !keep_outlines {
         // The bearing has to equal the outline's left edge, or Windows shifts the glyph.
         for (gid, bearing) in bearings.iter_mut().enumerate() {
-            *bearing = outlines.get(&(gid as u16)).map_or(0, |o| u16_at(&o.data, 2).unwrap_or(0));
+            *bearing = outlines.get(&(gid as u16)).map_or(0, |o| o.bounds[0] as u16);
         }
-        add_outlines(&mut font, glyph_count, outlines);
+        add_outlines(&mut font, &advances, outlines);
     }
+    font.flavor = font.windows_flavor();
 
     let cmap_table = write_cmap(&font, &cmap)?;
     font.tables.insert(*b"cmap", cmap_table);
     font.tables.insert(*b"name", name_table());
-    font.tables.insert(*b"OS/2", os2_table(font.tables.get(b"OS/2"), &cmap, units));
+    font.tables.insert(*b"OS/2", os2_table(&advances, &cmap, units));
 
     let post = font.tables.entry(*b"post").or_default();
     post.resize(32, 0);
@@ -117,7 +133,10 @@ fn emoji_glyphs(
             return cmap.get(&(c as u32)).copied(); // also when the glyph has no picture
         }
         if let Some(ligatures) = ligatures {
-            let components: Option<Vec<u16>> = text.chars().map(|c| cmap.get(&(c as u32)).copied()).collect();
+            // A font that lacks U+FE0F only has the spelling without it.
+            let used = |c: &char| *c != '\u{FE0F}' || cmap.contains_key(&0xFE0F);
+            let components: Option<Vec<u16>> =
+                text.chars().filter(used).map(|c| cmap.get(&(c as u32)).copied()).collect();
             return ligatures.get(&components?).copied();
         }
         match picture_parts(&face, strike, text)?[..] {
@@ -135,15 +154,25 @@ fn left_bearing(hmtx: &[u8], metric_count: u16, gid: u16) -> u16 {
     u16_at(hmtx, offset).unwrap_or(0)
 }
 
-fn add_outlines(font: &mut Font, glyph_count: u16, mut outlines: BTreeMap<u16, TracedGlyph>) {
+/// `advances` has one entry per glyph.
+fn add_outlines(font: &mut Font, advances: &[u16], mut outlines: BTreeMap<u16, TracedGlyph>) {
+    // Hinting programs of the replaced outlines would need more than the new maxp allows.
+    for tag in [b"CFF ", b"cvt ", b"fpgm", b"prep"] {
+        font.tables.remove(tag);
+    }
     let (mut glyf, mut loca) = (Vec::new(), Vec::new());
     let (mut max_points, mut max_contours) = (0, 0);
-    for gid in 0..glyph_count {
+    let mut bounds = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
+    let mut right_bearing = i32::MAX;
+    for (gid, &advance) in advances.iter().enumerate() {
         loca.extend((glyf.len() as u32).to_be_bytes());
-        let outline = outlines.remove(&gid).unwrap_or_default();
+        let Some(outline) = outlines.remove(&(gid as u16)).filter(|o| !o.data.is_empty()) else { continue };
         glyf.extend(outline.data);
         max_points = max_points.max(outline.points);
         max_contours = max_contours.max(outline.contours);
+        let [left, bottom, right, top] = outline.bounds.map(i32::from);
+        bounds = [bounds[0].min(left), bounds[1].min(bottom), bounds[2].max(right), bounds[3].max(top)];
+        right_bearing = right_bearing.min(advance as i32 - right);
     }
     loca.extend((glyf.len() as u32).to_be_bytes());
     font.tables.insert(*b"glyf", glyf);
@@ -151,15 +180,22 @@ fn add_outlines(font: &mut Font, glyph_count: u16, mut outlines: BTreeMap<u16, T
 
     let mut maxp = vec![0; 32];
     maxp[..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
-    put16(&mut maxp, 4, glyph_count as i32);
+    put16(&mut maxp, 4, advances.len() as i32);
     put16(&mut maxp, 6, max_points as i32);
     put16(&mut maxp, 8, max_contours as i32);
     put16(&mut maxp, 14, 2); // maxZones
     font.tables.insert(*b"maxp", maxp);
 
     let head = font.tables.get_mut(b"head").unwrap();
+    for (i, edge) in bounds.into_iter().enumerate() {
+        put16(head, 36 + i * 2, edge); // GDI cuts off whatever lies outside
+    }
     put16(head, 50, 1); // long loca offsets
     put16(head, 52, 0);
+    let hhea = font.tables.get_mut(b"hhea").unwrap();
+    for (offset, extreme) in [(12, bounds[0]), (14, right_bearing), (16, bounds[2])] {
+        put16(hhea, offset, extreme);
+    }
 }
 
 /// Reads the font's widest Unicode character map.
@@ -319,12 +355,11 @@ fn name_table() -> Vec<u8> {
 }
 
 /// OS/2 version 4 with Segoe UI Emoji's values, scaled to the font's units per em.
-fn os2_table(old: Option<&Vec<u8>>, cmap: &BTreeMap<u32, u16>, units: impl Fn(f64) -> i32) -> Vec<u8> {
+fn os2_table(advances: &[u16], cmap: &BTreeMap<u32, u16>, units: impl Fn(f64) -> i32) -> Vec<u8> {
     let mut os2 = vec![0; 96];
-    if let Some(average_width) = old.and_then(|t| t.get(2..4)) {
-        os2[2..4].copy_from_slice(average_width);
-    }
+    let widths = || advances.iter().filter(|&&a| a > 0).map(|&a| a as usize);
     put16(&mut os2, 0, 4);
+    put16(&mut os2, 2, (widths().sum::<usize>() / widths().count().max(1)) as i32); // average width
     put16(&mut os2, 4, 400); // regular weight
     put16(&mut os2, 6, 5); // normal width
     put16(&mut os2, 8, 8); // editable embedding, so Office can save it in documents
@@ -359,6 +394,6 @@ fn os2_table(old: Option<&Vec<u8>>, cmap: &BTreeMap<u32, u16>, units: impl Fn(f6
     put16(&mut os2, 76, units(WIN_DESCENT));
     os2[78..82].copy_from_slice(&1u32.to_be_bytes()); // code page: Latin 1
     put16(&mut os2, 92, 32); // break character
-    put16(&mut os2, 94, 7); // longest ligature context
+    put16(&mut os2, 94, 10); // longest ligature context: a kiss with two skin tones
     os2
 }

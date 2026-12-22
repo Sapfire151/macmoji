@@ -1,7 +1,8 @@
 use crate::bitmap::{decode, encode, png_size, read_strikes, Rgba};
 use crate::convert::{convert, read_cmap};
 use crate::inspect::problems;
-use crate::sfnt::{put16, u16_at, Font};
+use crate::sfnt::{put16, u16_at, u32_at, Font};
+use crate::shaping::{gsub_table, Ligatures};
 use std::collections::BTreeMap;
 
 fn be16(values: &[u16]) -> Vec<u8> {
@@ -79,6 +80,19 @@ fn bitmap_tables(pngs: &[Vec<u8>], ppem: u8, index_format: u16, image_format: u1
     (cbdt, cblc)
 }
 
+fn outline(font: &Font, gid: usize) -> &[u8] {
+    let at = |i: usize| u32_at(&font.tables[b"loca"], i * 4).unwrap() as usize;
+    &font.tables[b"glyf"][at(gid)..at(gid + 1)]
+}
+
+/// A format 12 character map. `map` has to be sorted.
+fn cmap_table(map: &[(u32, u32)]) -> Vec<u8> {
+    let mut cmap = be16(&[0, 1, 3, 10, 0, 12, 12, 0]);
+    cmap.extend(be32(&[16 + map.len() as u32 * 12, 0, map.len() as u32]));
+    cmap.extend(map.iter().flat_map(|&(code, gid)| be32(&[code, code, gid])));
+    cmap
+}
+
 /// A bitmap-only font like apple-emoji-ttf's Linux build: glyph 1 is U+263A, glyph 2 is U+1F600.
 fn source_font(width: u32, height: u32, index_format: u16, image_format: u16) -> Vec<u8> {
     let pngs = vec![disc_png(width, height); 2];
@@ -93,12 +107,10 @@ fn source_font(width: u32, height: u32, index_format: u16, image_format: u16) ->
     hhea[..4].copy_from_slice(&[0, 1, 0, 0]);
     put16(&mut hhea, 4, 1900);
     put16(&mut hhea, 34, 1);
-    let mut cmap = be16(&[0, 1, 3, 10, 0, 12, 12, 0]);
-    cmap.extend(be32(&[40, 0, 2, 0x263A, 0x263A, 1, 0x1F600, 0x1F600, 2]));
     let tables = [
         (b"CBDT", cbdt),
         (b"CBLC", cblc),
-        (b"cmap", cmap),
+        (b"cmap", cmap_table(&[(0x263A, 1), (0x1F600, 2)])),
         (b"head", head),
         (b"hhea", hhea),
         (b"hmtx", be16(&[2550, 0, 0, 0])),
@@ -113,12 +125,78 @@ fn converted_font_has_no_known_problems() {
     assert!(!problems(&Font::parse(&source).unwrap()).unwrap().is_empty());
     let font = Font::parse(&convert(&source, None).unwrap()).unwrap();
     assert_eq!(problems(&font).unwrap(), Vec::<String>::new());
-    assert_eq!(read_cmap(&font).unwrap(), BTreeMap::from([(0x263A, 1), (0x1F600, 2)]));
-    // glyphs 1 and 2 have an outline fallback, .notdef is empty
+    assert_eq!(read_cmap(&font).unwrap(), BTreeMap::from([('b' as u32, 3), (0x263A, 1), (0x1F600, 2)]));
+    // glyphs 1 to 3 have an outline fallback, .notdef is empty
     let loca = &font.tables[b"loca"];
     assert_eq!(loca[..8], [0; 8]);
-    assert_eq!(loca.len(), 16);
+    assert_eq!(loca.len(), 20);
     assert!(font.tables[b"glyf"].len() > 100);
+}
+
+#[test]
+fn reports_fonts_that_windows_would_not_use() {
+    let converted = convert(&source_font(40, 40, 1, 17), None).unwrap();
+    type Damage = fn(&mut Font);
+    let damage: [(&str, Damage); 3] = [
+        ("wrong file type", |font| font.flavor = u32::from_be_bytes(*b"true")),
+        ("not named", |font| font.tables.get_mut(b"name").unwrap().fill(0)),
+        ("no letter b", |font| drop(font.tables.insert(*b"cmap", cmap_table(&[(0x1F600, 2)])))),
+    ];
+    for (expected, damage) in damage {
+        let mut font = Font::parse(&converted).unwrap();
+        damage(&mut font);
+        assert!(problems(&font).unwrap().iter().any(|p| p.starts_with(expected)), "{expected}");
+    }
+}
+
+#[test]
+fn text_is_visible_and_inside_the_font_bounds() {
+    let mut font = Font::parse(&source_font(160, 160, 1, 17)).unwrap();
+    put16(font.tables.get_mut(b"maxp").unwrap(), 4, 5);
+    let map = [(' ' as u32, 3), ('1' as u32, 4), (0x263A, 1), (0x1F600, 2)]; // 3 and 4 are blank
+    font.tables.insert(*b"cmap", cmap_table(&map));
+    let font = Font::parse(&convert(&font.write(), None).unwrap()).unwrap();
+    let outline = |gid: usize| outline(&font, gid);
+    let edges = |data: &[u8], offset: usize| [0, 2, 4, 6].map(|i| u16_at(data, offset + i).unwrap() as i16);
+    let drawn: Vec<usize> = (0..6).filter(|&gid| !outline(gid).is_empty()).collect();
+    assert_eq!(drawn, [1, 2, 4, 5], "both emoji, the 1 and the added b");
+    let advance = |gid: usize| u16_at(&font.tables[b"hmtx"], gid * 4).unwrap();
+    assert_eq!([advance(3), advance(4)], [561, 1104]);
+
+    let bounds = edges(&font.tables[b"head"], 36);
+    let extreme = |i: usize| drawn.iter().map(move |&gid| edges(outline(gid), 2)[i]);
+    assert_eq!(bounds[..2], [extreme(0).min().unwrap(), extreme(1).min().unwrap()]);
+    assert_eq!(bounds[2..], [extreme(2).max().unwrap(), extreme(3).max().unwrap()]);
+}
+
+#[test]
+fn merged_pictures_get_outlines_and_pictures_from_the_older_font() {
+    // No advance: a sequence's pictures overlap, as the halves of Apple's couples do.
+    let font = |size, extra: (&[u8; 4], Vec<u8>)| {
+        let mut font = Font::parse(&source_font(size, size, 1, 17)).unwrap();
+        put16(font.tables.get_mut(b"maxp").unwrap(), 4, 4);
+        let map = [(0x200D, 3), (0x1F308, 2), (0x1F3F3, 1)]; // rainbow flag, without U+FE0F
+        font.tables.extend([(*b"cmap", cmap_table(&map)), (*b"hmtx", vec![0; 8]), (*extra.0, extra.1)]);
+        font
+    };
+    let mut new = font(96, (b"morx", be32(&[0x20000, 0])));
+    new.tables.extend([(*b"glyf", vec![0; 4]), (*b"loca", vec![0; 10])]); // blank outlines of its own
+    let older = font(160, (b"GSUB", gsub_table(&Ligatures::from([(vec![1, 3, 2], 2)]))));
+    let font = Font::parse(&convert(&new.write(), Some(&older.write())).unwrap()).unwrap();
+    // 4 is the merged picture, 5 the letter b
+    assert_eq!(u16_at(&font.tables[b"maxp"], 4).unwrap(), 6);
+    assert_eq!(u16_at(&font.tables[b"hhea"], 34).unwrap(), 6);
+    assert_eq!(font.tables[b"loca"].len(), 7 * 4);
+    assert_eq!(read_strikes(&font).unwrap().pop().unwrap().glyphs[&4].png, disc_png(160, 160));
+}
+
+#[test]
+fn a_font_that_is_in_place_already_is_left_alone() {
+    let target = std::env::temp_dir().join(format!("emoji-win-test-{}", std::process::id()));
+    let place = |data| crate::install::place(&target, data).unwrap();
+    assert_eq!([place(b"one"), place(b"one"), place(b"two")], [true, false, true]);
+    assert_eq!(std::fs::read(&target).unwrap(), b"two");
+    std::fs::remove_file(&target).unwrap();
 }
 
 #[test]
@@ -206,6 +284,9 @@ fn borrows_missing_and_larger_pictures_but_not_redrawn_ones() {
     let glyphs = largest(&new, &older);
     assert_eq!(glyphs[&1].png, disc_png(160, 160));
     assert_eq!(glyphs[&2].png, half_png(160));
+    // The first conversion gave the font outlines, but none for the picture borrowed now.
+    let again = convert(&convert(&new, None).unwrap(), Some(&older)).unwrap();
+    assert!(!outline(&Font::parse(&again).unwrap(), 2).is_empty());
 
     let new = with_pictures(&[half_png(96), half_png(96)], 82); // glyph 1 was redrawn
     let glyphs = largest(&new, &older);
@@ -240,13 +321,13 @@ fn gsub_ligatures_shape_across_subtables() {
     let cmap = font.tables.get_mut(b"cmap").unwrap();
     let end = cmap.len();
     put16(cmap, end - 2, LAST as i32); // U+1F600
-    let mut ligatures = crate::shaping::Ligatures::from([
+    let mut ligatures = Ligatures::from([
         (vec![1, 1], 3),
         (vec![1, 1, LAST], 4),
         (vec![LAST, 1], 5),
     ]);
     ligatures.extend((10..LAST).map(|gid| (vec![gid, 1], 6))); // too much for one subtable
-    let gsub = crate::shaping::gsub_table(&ligatures);
+    let gsub = gsub_table(&ligatures);
     assert!(gsub.len() > 0x10000);
     font.tables.insert(*b"GSUB", gsub);
     let data = font.write();
@@ -278,9 +359,74 @@ fn gdi_accepts_the_converted_font() {
             !handle.is_null() && RemoveFontMemResourceEx(handle) != 0
         }
     };
-    let source = source_font(160, 160, 1, 17);
-    assert!(!loads(&source), "the bitmap-only source is what Windows rejects");
-    let converted = convert(&source, None).unwrap();
-    assert_eq!(u16_at(&converted, 4).unwrap(), 12);
-    assert!(loads(&converted));
+    for flavor in [[0, 1, 0, 0], *b"true", *b"OTTO"] {
+        let mut source = source_font(160, 160, 1, 17);
+        source[..4].copy_from_slice(&flavor);
+        assert!(!loads(&source), "the bitmap-only source is what Windows rejects");
+        let converted = convert(&source, None).unwrap();
+        assert_eq!(u16_at(&converted, 4).unwrap(), 12);
+        assert!(loads(&converted));
+    }
+}
+
+/// Uniscribe shapes the text of GDI apps. If it refuses the font, they show boxes.
+#[cfg(windows)]
+#[test]
+fn uniscribe_accepts_the_converted_font_for_emoji() {
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
+    type Handle = *mut c_void;
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn AddFontMemResourceEx(data: *const u8, len: u32, reserved: Handle, count: *mut u32) -> Handle;
+        fn RemoveFontMemResourceEx(font: Handle) -> i32;
+        fn CreateCompatibleDC(dc: Handle) -> Handle;
+        fn DeleteDC(dc: Handle) -> i32;
+        fn CreateFontIndirectW(font: *const [u16; 46]) -> Handle;
+        fn SelectObject(dc: Handle, object: Handle) -> Handle;
+        fn DeleteObject(object: Handle) -> i32;
+    }
+    #[link(name = "usp10")]
+    extern "system" {
+        fn ScriptItemize(
+            text: *const u16, len: i32, max: i32, control: Handle, state: Handle, items: *mut [i32; 2], count: *mut i32,
+        ) -> i32;
+        fn ScriptShape(
+            dc: Handle, cache: *mut Handle, text: *const u16, len: i32, max: i32, analysis: *mut i32, glyphs: *mut u16,
+            clusters: *mut u16, attributes: *mut u16, count: *mut i32,
+        ) -> i32;
+        fn ScriptFreeCache(cache: *mut Handle) -> i32;
+    }
+    // A name of its own, so that Windows cannot pick the installed Segoe UI Emoji instead.
+    let named = |name: &str| name.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+    let (old, new) = (named("Segoe UI Emoji"), named("emoji-win test"));
+    let mut font = Font::parse(&convert(&source_font(160, 160, 1, 17), None).unwrap()).unwrap();
+    let table = font.tables.get_mut(b"name").unwrap();
+    while let Some(at) = table.windows(old.len()).position(|w| w == old) {
+        table[at..at + new.len()].copy_from_slice(&new);
+    }
+    let data = font.write();
+    let mut logfont = [0u16; 46]; // LOGFONTW: 28 bytes of settings, then the name
+    logfont[14..28].copy_from_slice(&"emoji-win test".encode_utf16().collect::<Vec<_>>());
+    let text: Vec<u16> = "\u{1F600}".encode_utf16().collect();
+    let (mut items, mut count, mut cache) = ([[0i32; 2]; 4], 0, null_mut());
+    let (mut glyphs, mut clusters, mut attributes) = ([0u16; 8], [0u16; 8], [0u16; 8]);
+    // SAFETY: every buffer is as large as the length passed with it, and all handles are released.
+    let result = unsafe {
+        let loaded = AddFontMemResourceEx(data.as_ptr(), data.len() as u32, null_mut(), &mut 0);
+        let (dc, font) = (CreateCompatibleDC(null_mut()), CreateFontIndirectW(&logfont));
+        let before = SelectObject(dc, font);
+        assert_eq!(ScriptItemize(text.as_ptr(), 2, 3, null_mut(), null_mut(), items.as_mut_ptr(), &mut count), 0);
+        let result = ScriptShape(
+            dc, &mut cache, text.as_ptr(), 2, 8, &mut items[0][1], glyphs.as_mut_ptr(), clusters.as_mut_ptr(),
+            attributes.as_mut_ptr(), &mut count,
+        );
+        ScriptFreeCache(&mut cache);
+        SelectObject(dc, before);
+        DeleteObject(font);
+        DeleteDC(dc);
+        RemoveFontMemResourceEx(loaded);
+        result
+    };
+    assert_eq!((result, &glyphs[..count as usize]), (0, &[2][..]));
 }
