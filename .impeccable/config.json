@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "emoji.html"
+        ],
+        "createdAt": "2026-12-23T08:24:15.065Z",
+        "reason": "Claude: false positive, measured in the browser: body 16px, h2 24px, h1 32px (steps of 1.5x and 1.33x); headings use browser default sizes, which the stylesheet does not show"
+      }
+    ]
+  }
+}

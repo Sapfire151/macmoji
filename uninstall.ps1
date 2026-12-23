@@ -12,6 +12,12 @@
     & $exe restore
     # Keep the tool if this failed, so that uninstalling can be tried again.
     if ($LASTEXITCODE -ne 0) { throw 'The Windows emoji were not restored. Nothing was removed.' }
+
+    # The Windows emoji panel answers Win + . again as soon as macmoji's is gone.
+    $settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
+    Remove-ItemProperty "$settings\Run", "$settings\Explorer\StartupApproved\Run" macmoji -ErrorAction SilentlyContinue
+    Stop-Process -Name macmoji-panel -Force -ErrorAction SilentlyContinue
+    Wait-Process -Name macmoji-panel -Timeout 10 -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $dir
     Write-Host 'macmoji is uninstalled. Restart Windows to see the original emoji.'
 

@@ -1,6 +1,6 @@
 # macmoji
 
-Apple's emoji on Windows 11, in Chrome, Word and any other app that uses the Windows emoji font.
+Apple's emoji on Windows 11, in Chrome, Word and any other app that uses the Windows emoji font. Win + . opens a look-alike of the Windows emoji panel that also has the country flags and 🖕, which Microsoft leaves out.
 
 The tool, `emoji-win`, converts an Apple emoji font into one Windows accepts and installs it. Your original Windows emoji font is never changed, and one command brings it back.
 
@@ -14,7 +14,22 @@ irm https://raw.githubusercontent.com/Sapfire151/macmoji/HEAD/install.ps1 | iex
 
 This takes a few minutes. It downloads everything it needs, including a temporary copy of Rust and the two Apple fonts, then builds the tool, converts the fonts and installs the result. Accept the administrator prompt, press Enter in the window that opens, then restart Windows.
 
-Everything temporary is deleted afterwards. Only the font and a small tool for uninstalling, in `%LOCALAPPDATA%\macmoji`, stay on your PC.
+Everything temporary is deleted afterwards. Only the font and, in `%LOCALAPPDATA%\macmoji`, the emoji panel and a small tool for uninstalling stay on your PC.
+
+## The emoji panel
+
+Press Win + . or Win + ; as before.
+
+- **Search:** just type. It knows the English names and the search words of Microsoft's panel, in every language installed on your PC. Chinese, Japanese and Korean input doesn't reach it, so search in English there.
+- **Insert:** click an emoji, or use the arrow keys and Enter. The panel stays open until you press Esc or click somewhere else.
+- **Skin tones:** right-click a hand or a person. The tone you pick is then used for all of them.
+- **GIFs and clipboard history:** these are only in Microsoft's panel. Win + V still opens it.
+
+Nothing in Windows is changed for this. The panel is a small program that starts with Windows and answers the shortcut first. For that, Windows lets it see every key you press. It only acts on Win + . and, while it is open, on what you type into it. It saves nothing but your recent emoji and skin tone, in the folder above, and never goes online.
+
+Microsoft's panel still opens in the Start menu, in Search and in apps that run as administrator, because this one can't appear there. It also opens while you use a screen reader or a contrast theme, which this one doesn't support.
+
+To keep the emoji but go back to Microsoft's panel, turn macmoji off under **Settings > Apps > Startup** and restart Windows.
 
 ## Uninstall
 
@@ -22,7 +37,7 @@ Everything temporary is deleted afterwards. Only the font and a small tool for u
 irm https://raw.githubusercontent.com/Sapfire151/macmoji/HEAD/uninstall.ps1 | iex
 ```
 
-Then restart Windows to get the original emoji back.
+Win + . opens Microsoft's panel again right away. Restart Windows to get the original emoji back.
 
 ## Install by hand
 
@@ -56,11 +71,22 @@ The first run also builds the tool, which takes a minute or two.
 
 Accept the administrator prompt, then restart Windows.
 
+**5. Start the emoji panel, if you want it**
+
+```powershell
+cargo build --release --manifest-path converter\Cargo.toml
+.\converter\target\release\macmoji-panel.exe
+```
+
+It runs until you sign out. To start it with Windows, press Win + R, enter `shell:startup` and put a shortcut to it in the folder that opens.
+
 To go back to the Windows emoji, run this and restart:
 
 ```powershell
 .\emoji-win.bat restore
 ```
+
+To go back to Microsoft's panel, delete the shortcut and end `macmoji-panel.exe` in Task Manager.
 
 ## Problems
 
@@ -68,7 +94,8 @@ To go back to the Windows emoji, run this and restart:
 | --- | --- |
 | Still the old emoji | Restart Windows, not just the app. |
 | Old emoji came back after a Windows update | Run the install command again. |
-| One app shows different emoji | Some apps bring their own emoji and ignore the Windows font. |
+| Canva or another app shows different emoji | It draws its own and ignores the Windows font. Open [emoji.html](emoji.html) from this repository in your browser, copy your emoji as a picture and paste that. |
+| Win + . opens Microsoft's panel, without country flags and 🖕 | In some places [that is normal](#the-emoji-panel). If it happens everywhere, run the install command again. |
 | Boxes instead of new emoji | The font is older than those emoji. Run the install command again to get the newest one. |
 | Boxes instead of every emoji, or missing digits, in some desktop apps | An older version made the font. Run the install command again, or convert and install again as in steps 3 and 4. |
 | ♀️, ♂️ or ⚕️ is blank, or large emoji look soft | Run the install command again, or convert with both fonts as in step 3. |
@@ -87,7 +114,7 @@ Run these as `.\emoji-win.bat <command>`. Without a command, you get a menu.
 | `diagnose <font>` | Lists what would stop a font from working on Windows. |
 | `analyze <font>` | Shows what is inside a font. |
 
-To build a standalone `emoji-win.exe`, run `cargo build --release` in the `converter` folder. The program ends up in `converter\target\release`.
+To build standalone programs, run `cargo build --release` in the `converter` folder. `emoji-win.exe` and `macmoji-panel.exe` end up in `converter\target\release`.
 
 `convert`, `diagnose` and `analyze` are also meant to work on macOS and Linux, through `./emoji-win.sh`. Other emoji fonts that store their pictures the same way (CBDT), such as Noto Color Emoji, should convert too, but only Apple's have been tested.
 

@@ -5,6 +5,7 @@ edition = "2021"
 description = "Convert Apple (or any CBDT) emoji fonts into a Windows 11 Segoe UI Emoji replacement"
 license = "MIT"
 repository = "https://github.com/jjjuk/emoji-win"
+default-run = "emoji-win"
 
 [dependencies]
 emojis = "0.9"
@@ -12,3 +13,26 @@ fast_image_resize = "6.2"
 png = "0.18"
 rayon = "1.12"
 rustybuzz = "0.20"
+
+# For the panel. This version brings its own import libraries, so the gnu Rust that install.ps1
+# downloads can link it without extra tools.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.57"
+features = [
+    "Foundation_Numerics",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_TextServices",
+    "Win32_UI_WindowsAndMessaging",
+]

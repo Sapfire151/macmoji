@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>macmoji: copy emoji</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 3rem auto; padding: 0 1.5rem; }
+  h1, h2 { line-height: 1.2; }
+  kbd { font: inherit; padding: 0 .4em; border: 1px solid #8888; border-radius: .25rem; }
+  form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1.5rem 0 3rem; }
+  input, button { font: inherit; padding: .5rem 1rem; border: 1px solid #8888; border-radius: .5rem; }
+  input { flex: 1 0 100%; box-sizing: border-box; font-size: 2.5rem; }
+  button { cursor: pointer; }
+  #missing { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+  #missing button { border-color: transparent; background: none; text-align: left; }
+  #missing button:hover { background: #8883; }
+</style>
+</head>
+<body>
+<h1>Copy your emoji anywhere</h1>
+<p>Canva and some other apps draw their own emoji. A picture keeps yours: type emoji with <kbd>Win</kbd> + <kbd>.</kbd> or pick some below, copy them as a picture, then paste.</p>
+<form>
+  <input name="text" required autofocus autocomplete="off" aria-label="Your emoji">
+  <button value="picture">Copy as picture</button>
+  <button value="text">Copy as text</button>
+  <output name="result"></output>
+</form>
+
+<h2>Not in the Windows emoji panel</h2>
+<p>Microsoft leaves these out. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> to find one by name.</p>
+<div id="missing"></div>
+
+<script>
+  const form = document.forms[0];
+  const { text, result } = form.elements;
+
+  function picture(emoji) {
+    const canvas = new OffscreenCanvas(1, 1);
+    const context = canvas.getContext('2d');
+    const font = '137px "Segoe UI Emoji"'; // the size at which macmoji's pictures are not scaled
+    context.font = font;
+    const box = context.measureText(emoji);
+    canvas.width = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight);
+    canvas.height = Math.ceil(box.actualBoundingBoxAscent + box.actualBoundingBoxDescent);
+    context.font = font; // resizing reset it
+    context.fillText(emoji, box.actualBoundingBoxLeft, box.actualBoundingBoxAscent);
+    return canvas.convertToBlob();
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    try {
+      if (event.submitter.value === 'picture') {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture(text.value) })]);
+      } else {
+        await navigator.clipboard.writeText(text.value);
+      }
+      result.value = 'Copied. Press Ctrl + V where you want it.';
+    } catch (error) {
+      result.value = `Not copied: ${error.message}`;
+    }
+  };
+
+  const missing = [['🖕', 'Middle finger'], ['🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'England'], ['🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Scotland'], ['🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'Wales']];
+  const countries = new Intl.DisplayNames('en', { type: 'region' });
+  for (let a = 65; a <= 90; a++) {
+    for (let b = 65; b <= 90; b++) {
+      const flag = String.fromCodePoint(a + 0x1F1A5, b + 0x1F1A5);
+      if (/^\p{RGI_Emoji_Flag_Sequence}$/v.test(flag)) {
+        missing.push([flag, countries.of(String.fromCharCode(a, b))]);
+      }
+    }
+  }
+  missing.sort((a, b) => a[1].localeCompare(b[1]));
+  for (const [emoji, name] of missing) {
+    const button = document.createElement('button');
+    button.textContent = `${emoji} ${name}`;
+    button.onclick = () => {
+      text.setRangeText(emoji, text.selectionStart, text.selectionEnd, 'end');
+      text.focus();
+    };
+    document.getElementById('missing').append(button);
+  }
+  console.assert(missing.length >= 262, 'flags are missing from the list');
+</script>
+</body>
+</html>

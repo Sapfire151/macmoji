@@ -58,7 +58,16 @@
         Write-Host '5/5 Installing. Accept the administrator prompt, then press Enter in the window that opens.'
         & "$dir\emoji-win.exe" install "$temp\macmoji.ttf"
         Assert-Success 'Installing the font'
-        Write-Host 'macmoji is installed. Restart Windows to see the new emoji.'
+
+        # The panel takes over Win + . while it runs, and it starts with Windows. An older one has to
+        # stop before it can be replaced.
+        $panel = Join-Path $dir 'macmoji-panel.exe'
+        Stop-Process -Name macmoji-panel -Force -ErrorAction SilentlyContinue
+        Wait-Process -Name macmoji-panel -Timeout 10 -ErrorAction SilentlyContinue
+        Copy-Item -Force "$temp\target\release\macmoji-panel.exe" $panel
+        [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', 'macmoji', "`"$panel`"")
+        explorer.exe $panel # so that it does not run as administrator, even if this script does
+        Write-Host 'macmoji is installed, and Win + . opens its emoji panel. Restart Windows to see the new emoji.'
     }
     finally {
         foreach ($name in $before.Keys) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }

@@ -1,0 +1,253 @@
+–	en dash
+—	em dash
+…	horizontal ellipsis
+•	bullet
+·	middle dot
+‘	left single quotation mark
+’	right single quotation mark
+‚	single low-9 quotation mark
+“	left double quotation mark
+”	right double quotation mark
+„	double low-9 quotation mark
+«	left-pointing double angle quotation mark
+»	right-pointing double angle quotation mark
+‹	single left-pointing angle quotation mark
+›	single right-pointing angle quotation mark
+¡	inverted exclamation mark
+¿	inverted question mark
+§	section sign
+¶	pilcrow sign
+†	dagger
+‡	double dagger
+°	degree sign
+′	prime
+″	double prime
+‰	per mille sign
+№	numero sign
+©	copyright sign
+®	registered sign
+™	trade mark sign
+€	euro sign
+£	pound sign
+¥	yen sign
+¢	cent sign
+฿	thai currency symbol baht
+₩	won sign
+₹	indian rupee sign
+₽	ruble sign
+₺	turkish lira sign
+₫	dong sign
+₪	new sheqel sign
+₱	peso sign
+₦	naira sign
+₴	hryvnia sign
+₿	bitcoin sign
+←	leftwards arrow
+↑	upwards arrow
+→	rightwards arrow
+↓	downwards arrow
+↔	left right arrow
+↕	up down arrow
+↖	north west arrow
+↗	north east arrow
+↘	south east arrow
+↙	south west arrow
+⇐	leftwards double arrow
+⇒	rightwards double arrow
+⇔	left right double arrow
+↩	leftwards arrow with hook
+↪	rightwards arrow with hook
+±	plus-minus sign
+×	multiplication sign
+÷	division sign
+≠	not equal to
+≈	almost equal to
+≡	identical to
+≤	less-than or equal to
+≥	greater-than or equal to
+∞	infinity
+√	square root
+∑	n-ary summation
+∏	n-ary product
+∫	integral
+∂	partial differential
+∆	increment
+∇	nabla
+∈	element of
+∉	not an element of
+∩	intersection
+∪	union
+⊂	subset of
+⊃	superset of
+∀	for all
+∃	there exists
+¬	not sign
+∧	logical and
+∨	logical or
+∠	angle
+∴	therefore
+½	vulgar fraction one half
+⅓	vulgar fraction one third
+⅔	vulgar fraction two thirds
+¼	vulgar fraction one quarter
+¾	vulgar fraction three quarters
+⅛	vulgar fraction one eighth
+¹	superscript one
+²	superscript two
+³	superscript three
+⁴	superscript four
+ⁿ	superscript latin small letter n
+₁	subscript one
+₂	subscript two
+₃	subscript three
+■	black square
+□	white square
+▪	black small square
+▲	black up-pointing triangle
+△	white up-pointing triangle
+▶	black right-pointing triangle
+▼	black down-pointing triangle
+▽	white down-pointing triangle
+◀	black left-pointing triangle
+◆	black diamond
+◇	white diamond
+●	black circle
+○	white circle
+★	black star
+☆	white star
+✓	check mark
+✗	ballot x
+♪	eighth note
+♫	beamed eighth notes
+♥	black heart suit
+♡	white heart suit
+♦	black diamond suit
+♣	black club suit
+♠	black spade suit
+α	greek small letter alpha
+β	greek small letter beta
+γ	greek small letter gamma
+δ	greek small letter delta
+ε	greek small letter epsilon
+ζ	greek small letter zeta
+η	greek small letter eta
+θ	greek small letter theta
+ι	greek small letter iota
+κ	greek small letter kappa
+λ	greek small letter lamda
+μ	greek small letter mu
+ν	greek small letter nu
+ξ	greek small letter xi
+π	greek small letter pi
+ρ	greek small letter rho
+σ	greek small letter sigma
+τ	greek small letter tau
+υ	greek small letter upsilon
+φ	greek small letter phi
+χ	greek small letter chi
+ψ	greek small letter psi
+ω	greek small letter omega
+Γ	greek capital letter gamma
+Δ	greek capital letter delta
+Θ	greek capital letter theta
+Λ	greek capital letter lamda
+Ξ	greek capital letter xi
+Π	greek capital letter pi
+Σ	greek capital letter sigma
+Φ	greek capital letter phi
+Ψ	greek capital letter psi
+Ω	greek capital letter omega
+à	latin small letter a with grave
+á	latin small letter a with acute
+â	latin small letter a with circumflex
+ã	latin small letter a with tilde
+ä	latin small letter a with diaeresis
+å	latin small letter a with ring above
+æ	latin small letter ae
+ç	latin small letter c with cedilla
+è	latin small letter e with grave
+é	latin small letter e with acute
+ê	latin small letter e with circumflex
+ë	latin small letter e with diaeresis
+ì	latin small letter i with grave
+í	latin small letter i with acute
+î	latin small letter i with circumflex
+ï	latin small letter i with diaeresis
+ñ	latin small letter n with tilde
+ò	latin small letter o with grave
+ó	latin small letter o with acute
+ô	latin small letter o with circumflex
+õ	latin small letter o with tilde
+ö	latin small letter o with diaeresis
+ø	latin small letter o with stroke
+œ	latin small ligature oe
+ù	latin small letter u with grave
+ú	latin small letter u with acute
+û	latin small letter u with circumflex
+ü	latin small letter u with diaeresis
+ý	latin small letter y with acute
+ÿ	latin small letter y with diaeresis
+ß	latin small letter sharp s
+ð	latin small letter eth
+þ	latin small letter thorn
+À	latin capital letter a with grave
+Á	latin capital letter a with acute
+Â	latin capital letter a with circumflex
+Ã	latin capital letter a with tilde
+Ä	latin capital letter a with diaeresis
+Å	latin capital letter a with ring above
+Æ	latin capital letter ae
+Ç	latin capital letter c with cedilla
+È	latin capital letter e with grave
+É	latin capital letter e with acute
+Ê	latin capital letter e with circumflex
+Ë	latin capital letter e with diaeresis
+Ì	latin capital letter i with grave
+Í	latin capital letter i with acute
+Î	latin capital letter i with circumflex
+Ï	latin capital letter i with diaeresis
+Ñ	latin capital letter n with tilde
+Ò	latin capital letter o with grave
+Ó	latin capital letter o with acute
+Ô	latin capital letter o with circumflex
+Õ	latin capital letter o with tilde
+Ö	latin capital letter o with diaeresis
+Ø	latin capital letter o with stroke
+Œ	latin capital ligature oe
+Ù	latin capital letter u with grave
+Ú	latin capital letter u with acute
+Û	latin capital letter u with circumflex
+Ü	latin capital letter u with diaeresis
+Ý	latin capital letter y with acute
+Ð	latin capital letter eth
+Þ	latin capital letter thorn
+ā	latin small letter a with macron
+ă	latin small letter a with breve
+ą	latin small letter a with ogonek
+ć	latin small letter c with acute
+č	latin small letter c with caron
+ď	latin small letter d with caron
+đ	latin small letter d with stroke
+ē	latin small letter e with macron
+ę	latin small letter e with ogonek
+ě	latin small letter e with caron
+ğ	latin small letter g with breve
+ī	latin small letter i with macron
+ı	latin small letter dotless i
+ł	latin small letter l with stroke
+ń	latin small letter n with acute
+ň	latin small letter n with caron
+ō	latin small letter o with macron
+ő	latin small letter o with double acute
+ř	latin small letter r with caron
+ś	latin small letter s with acute
+š	latin small letter s with caron
+ş	latin small letter s with cedilla
+ţ	latin small letter t with cedilla
+ť	latin small letter t with caron
+ū	latin small letter u with macron
+ů	latin small letter u with ring above
+ű	latin small letter u with double acute
+ź	latin small letter z with acute
+ż	latin small letter z with dot above
+ž	latin small letter z with caron
